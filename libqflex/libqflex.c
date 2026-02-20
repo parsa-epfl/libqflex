@@ -18,6 +18,7 @@
 
 #include "cpu.h"
 #include "internals.h"
+#include "net/pdes-engine.h"
 
 #include "target/arm/cpregs.h" // Need to be last
 // ─────────────────────────────────────────────────────────────────────────────
@@ -312,48 +313,54 @@ libqflex_has_interrupt(size_t cpu_index)
                 cpu_wrapper->state->interrupt_request);
 }
 
+bool libqflex_can_stop(void)
+{
+    PDESEngine* engine = get_singleton_engine();
+    if(engine == NULL){
+        return true;
+    }
+    return can_stop(engine);
+}
 
 void
-libqflex_tick(void)
+libqflex_tick(bool paused)
 {
     g_assert(qemu_libqflex_state.is_configured);
     g_assert(qemu_libqflex_state.is_running);
     g_assert(qemu_libqflex_state.mode == MODE_TIMING);
-
     if (icount_enabled()) {
-        // proceed one clock cycle
-        seqlock_write_lock(&timers_state.vm_clock_seqlock, &timers_state.vm_clock_lock);
-        int64_t icount = icount_drain_executed();
-        qatomic_set_i64(&timers_state.qemu_icount, timers_state.qemu_icount + icount);
-        seqlock_write_unlock(&timers_state.vm_clock_seqlock, &timers_state.vm_clock_lock);
-        // fire qemu timers to generate guest timer interrupts
-        icount_account_warp_timer();
-        icount_handle_deadline();
-    }else{
+        if (!paused) {
+            seqlock_write_lock(&timers_state.vm_clock_seqlock,
+                               &timers_state.vm_clock_lock);
+            // TODO remove accumulated icount between cycles
+            int64_t icount = icount_drain_executed();
+            qatomic_set_i64(&timers_state.qemu_icount,
+                            timers_state.qemu_icount + 1);
+            seqlock_write_unlock(&timers_state.vm_clock_seqlock,
+                                 &timers_state.vm_clock_lock);
+        }
+    } else {
         assert(false && "Tick should not be called when icount is disabled");
     }
 
-    // Similar to libqflex_step, but step is not called at all when flexus is paused (called by invokeDrives()), yet this is (called by FLEXUS_start and doCycle, advanceCycles) and still need to account for time passing and timer firing.
+    
     qemu_mutex_unlock_iothread();
     replay_mutex_lock();
     qemu_mutex_lock_iothread();
-
-    if (icount_enabled()) {
-        /* Account partial waits to QEMU_CLOCK_VIRTUAL.  */
-        icount_account_warp_timer();
-        /*
-         * Run the timers here.  This is much more efficient than
-         * waking up the I/O thread and waiting for completion.
-         */
-        icount_handle_deadline();
+    if (!paused) {
+        if (icount_enabled()) {
+            icount_account_warp_timer();
+            icount_handle_deadline();
+        }
     }
-
     replay_mutex_unlock();
 
     if (icount_enabled() && all_cpu_threads_idle()) {
         qemu_notify_event();
     }
 
+    // ALWAYS call this on vCPU thread — this is how the vCPU
+    // acknowledges vm_stop and blocks until vm_start
     rr_wait_io_event();
 }
 
@@ -376,6 +383,19 @@ libqflex_stop(char const * const msg)
 {
     Error* err = NULL;
     qemu_log("> [Libqflex] Stopping: %s\n", msg);
+    printf("> [Libqflex] Stopping: %s\n", msg);
+    // get engine
+    PDESEngine* engine = get_singleton_engine();
+    if (engine != NULL) {
+        if(!engine->notified_neighbors_for_exit){
+            // TODO check if extra message is ok
+            notify_neighbours_of_end(engine);
+            destroy_strategy();
+            return;
+        }
+        destroy_strategy();
+    }
+
 
     qmp_stop(&err);
 
