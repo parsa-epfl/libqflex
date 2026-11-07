@@ -180,6 +180,10 @@ libqflex_tick(void);
 uint64_t
 libqflex_step(struct CPUState*);
 
+uint64_t
+libqflex_run_until_el0(size_t cpu_index, uint64_t yield_limit,
+                       uint64_t insn_warn, uint64_t *executed);
+
 void
 libqflex_stop(char const * const msg);
 

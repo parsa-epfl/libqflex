@@ -358,6 +358,76 @@ libqflex_advance(size_t cpu_index, bool trigger_count)
     return libqflex_step(cpu_wrapper->state);
 }
 
+/**
+ * Fast-forward a vCPU through privileged (EL != 0) code until it returns to
+ * user space (EL0), without involving the timing model.
+ *
+ * This does not advance virtual time: the kernel is executed in zero cycles.
+ *
+ * @param cpu_index   vCPU to advance.
+ * @param yield_limit Return once this many WFE/YIELD hints (EXCP_YIELD) were
+ *                    executed during this call, so that other vCPUs (e.g. the
+ *                    lock holder) can make progress. 0 disables the limit.
+ * @param insn_warn   Print a warning every time this many instructions were
+ *                    executed during this call. Execution continues.
+ *                    0 disables the warning.
+ * @param executed    If non-NULL, receives the number of steps that
+ *                    executed during this call.
+ *
+ * @return 0 if the vCPU is at EL0 (possibly without executing anything),
+ *         EXCP_HALTED if the vCPU halted (WFI),
+ *         EXCP_YIELD if the yield limit was reached,
+ *         EXCP_QFLEX_* if the vCPU could not run.
+ */
+uint64_t
+libqflex_run_until_el0(size_t cpu_index, uint64_t yield_limit,
+                       uint64_t insn_warn, uint64_t *executed)
+{
+    vCPU_t *cpu_wrapper = lookup_vcpu(cpu_index);
+    uint64_t steps  = 0;
+    uint64_t yields = 0;
+    uint64_t r      = 0;
+
+    while (arm_current_el(cpu_wrapper->env) != 0) {
+        r = libqflex_step(cpu_wrapper->state);
+
+        if (r == EXCP_QFLEX_IDLE || r == EXCP_QFLEX_STOP ||
+            r == EXCP_QFLEX_UNPLUG || r == EXCP_QFLEX_UNKNOWN) {
+            // Nothing was executed, let Flexus decide what to do.
+            break;
+        }
+
+        steps++;
+
+        if (r == EXCP_HALTED) {
+            break;
+        }
+
+        if (insn_warn && (steps % insn_warn) == 0) {
+            qemu_log("> [Libqflex] WARNING: vCPU %zu executed %" PRIu64
+                     " privileged instructions without returning to EL0 "
+                     "(PC=0x%" PRIx64 ", EL=%d, yields=%" PRIu64 ")\n",
+                     cpu_index, steps, (uint64_t)cpu_wrapper->env->pc,
+                     arm_current_el(cpu_wrapper->env), yields);
+        }
+
+        if (r == EXCP_YIELD) {
+            yields++;
+            if (yield_limit && yields >= yield_limit) {
+                break;
+            }
+        }
+
+        r = 0;
+    }
+
+    if (executed) {
+        *executed = steps;
+    }
+
+    return r;
+}
+
 char* libqflex_disas(size_t cpu_index, uint64_t addr, size_t size)
 {
     vCPU_t* cpu_wrapper = lookup_vcpu(cpu_index);
