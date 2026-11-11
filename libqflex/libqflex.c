@@ -377,6 +377,7 @@ libqflex_advance(size_t cpu_index, bool trigger_count)
  * @return 0 if the vCPU is at EL0 (possibly without executing anything),
  *         EXCP_HALTED if the vCPU halted (WFI),
  *         EXCP_YIELD if the yield limit was reached,
+ *         QEMU_EXCP_KERNEL_QUANTUM after 4096 steps (including plain spins),
  *         EXCP_QFLEX_* if the vCPU could not run.
  */
 uint64_t
@@ -416,6 +417,13 @@ libqflex_run_until_el0(size_t cpu_index, uint64_t yield_limit,
             if (yield_limit && yields >= yield_limit) {
                 break;
             }
+        }
+
+        // Bound every call, including spin loops with no WFE/YIELD hints.
+        // The timing scheduler can run another vCPU at the same timestamp.
+        if (steps >= 4096 && arm_current_el(cpu_wrapper->env) != 0) {
+            r = QEMU_EXCP_KERNEL_QUANTUM;
+            break;
         }
 
         r = 0;
