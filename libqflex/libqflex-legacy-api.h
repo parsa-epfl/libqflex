@@ -298,6 +298,7 @@ void
 FLEXUS_trace_mem(uint64_t, memory_transaction_t*);
 void FLEXUS_pause(void);
 void FLEXUS_resume(void);
+bool FLEXUS_is_paused(void);
 
 void
 QEMU_get_api(QEMU_API_t* api);

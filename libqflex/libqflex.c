@@ -349,8 +349,8 @@ libqflex_tick(bool paused)
         if (!paused) {
             seqlock_write_lock(&timers_state.vm_clock_seqlock,
                                &timers_state.vm_clock_lock);
-            // TODO remove accumulated icount between cycles
-            int64_t icount = icount_drain_executed();
+            // The drained executed-instruction count is discarded: a tick is one icount step.
+            (void)icount_drain_executed();
             qatomic_set_i64(&timers_state.qemu_icount,
                             timers_state.qemu_icount + 1);
             seqlock_write_unlock(&timers_state.vm_clock_seqlock,
@@ -400,8 +400,6 @@ libqflex_stop(char const * const msg)
 {
     Error* err = NULL;
     qemu_log("> [Libqflex] Stopping: %s\n", msg);
-    printf("> [Libqflex] Stopping: %s\n", msg);
-    // get engine
     // Flexus only reaches here (terminateSimulation -> qemu_api.stop) once can_stop() is true, i.e. the
     // END handshake is already complete and our END already went out via the can_stop/sync path. So we
     // never need to defer here — just tear down the engine timers and stop the VM.
