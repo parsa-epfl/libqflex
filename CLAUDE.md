@@ -6,24 +6,24 @@ This is a **sub-submodule** of the QFlex simulator. The qflex root is at `../..`
 
 ## What this submodule is
 
-The **shim that brokers the QEMU↔Flexus connection**. It's a meson subproject embedded into the timing QEMU build via `subdir('middleware')` (called from the parent's [meson.build:3389](../meson.build#L3389) when both `--enable-libqflex` and `--enable-snapvm-external` are set).
+The **shim that brokers the QEMU↔Flexus connection**. It's a meson subproject embedded into the timing QEMU build via `subdir('middleware')` (called from the parent's [meson.build](../meson.build) when both `--enable-libqflex` and `--enable-snapvm-external` are set).
 
 Without this directory, [../](.. ) would just be a slow QEMU; this glues it to [../../flexus/](../../flexus/).
 
 ## Role in QFlex
 
-**Phase 4 (timing simulation) only.** During QEMU startup (called from [../softmmu/vl.c:3732,3737](../softmmu/vl.c#L3732)):
+**Phase 4 (timing simulation) only.** During QEMU startup (called from [../softmmu/vl.c:3732,3737](../softmmu/vl.c)):
 
-1. `libqflex_init()` initialises the libqflex side, then calls `libqflex_flexus_init()` which `dlopen`s the Flexus shared object ([libqflex/libqflex-module.c:111](libqflex/libqflex-module.c#L111)) and resolves the `flexus_init` symbol ([:118](libqflex/libqflex-module.c#L118)).
+1. `libqflex_init()` initialises the libqflex side, then calls `libqflex_flexus_init()` which `dlopen`s the Flexus shared object ([libqflex/libqflex-module.c](libqflex/libqflex-module.c)) and resolves the `flexus_init` symbol ([:118](libqflex/libqflex-module.c)).
 2. It populates a `QEMU_API_t` struct of function pointers (so Flexus can call back into QEMU) and hands it to Flexus, which returns its own `FLEXUS_API_t` struct.
 3. From then on, simulation alternates between Flexus calling `cpu_exec`/`tick` on QEMU and QEMU calling `start`/`pause`/`trace_mem` on Flexus.
-4. `snapvm_init()` ([snapvm-external/snapvm-external-module.c:56](snapvm-external/snapvm-external-module.c#L56)) wires up the file-based external snapshot mechanism so the timing phase can ingest FW checkpoints from [../../WormCache/](../../WormCache/).
+4. `snapvm_init()` ([snapvm-external/snapvm-external-module.c](snapvm-external/snapvm-external-module.c)) wires up the file-based external snapshot mechanism so the timing phase can ingest FW checkpoints from [../../WormCache/](../../WormCache/).
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `libqflex/` | ARM CPU state wrapper + bidirectional Flexus IPC API (~14 .c/.h files). Wired into meson's `arm_ss` target. Public API in [libqflex/libqflex-legacy-api.h](libqflex/libqflex-legacy-api.h). Module entry in [libqflex/libqflex-module.c](libqflex/libqflex-module.c). |
+| `libqflex/` | ARM CPU state wrapper + bidirectional Flexus IPC API (7 .c/.h files). Wired into meson's `arm_ss` target. Public API in [libqflex/libqflex-legacy-api.h](libqflex/libqflex-legacy-api.h). Module entry in [libqflex/libqflex-module.c](libqflex/libqflex-module.c). |
 | `snapvm-external/` | File-based external snapshot save/load (~4 .c files). Wired into `system_ss`. Module entry in [snapvm-external/snapvm-external-module.c](snapvm-external/snapvm-external-module.c). |
 | `meson.build` | Top-level wiring. References `arm_ss` / `system_ss` from the parent QEMU build. |
 | `trace-events`, `trace.h` | Placeholders. |
@@ -58,7 +58,7 @@ Function pointers the middleware fills in after `dlopen`:
 
 ### IPC mechanism
 
-**In-process function pointers — no sockets, no shared memory.** Flexus runs inside the QEMU process via `dlopen`. The Flexus shared object must export a `flexus_init` symbol, or [libqflex/libqflex-module.c:118-120](libqflex/libqflex-module.c#L118) will error out.
+**In-process function pointers — no sockets, no shared memory.** Flexus runs inside the QEMU process via `dlopen`. The Flexus shared object must export a `flexus_init` symbol, or [libqflex/libqflex-module.c](libqflex/libqflex-module.c) will error out.
 
 ## `snapvm-external` API
 

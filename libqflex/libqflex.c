@@ -376,7 +376,7 @@ libqflex_tick(bool paused)
         qemu_notify_event();
     }
 
-    // ALWAYS call this on vCPU thread — this is how the vCPU
+    // Must be called on the vCPU thread — this is how the vCPU
     // acknowledges vm_stop and blocks until vm_start
     rr_wait_io_event();
 }

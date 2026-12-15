@@ -242,7 +242,7 @@ typedef void (*QEMU_GET_MEM_t)(uint8_t* buffer, physical_address_t pa, size_t nb
 typedef void (*QEMU_STOP_t)(char const* const msg);
 typedef char* (*QEMU_DISASS_t)(size_t core_index, uint64_t addr, size_t size);
 typedef bool (*QEMU_CPU_BUSY_t)(size_t core_index);
-typedef bool (*QEMU_CAN_STOP_t)();
+typedef bool (*QEMU_CAN_STOP_t)(void);
 typedef bool (*QEMU_SAVE_CHECKPOINT_REQUEST_t)(const char* snapshot_name);
 typedef void (*QEMU_NOTIFY_SAVE_STATISTICS_t)(const char* file_name);
 // ─────────────────────────────────────────────────────────────────────────────
